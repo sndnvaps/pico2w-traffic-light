@@ -1,4 +1,4 @@
-# PicoBLE Traffic Light
+# Pico W BLE Traffic Light Project
 
 基于 Raspberry Pi Pico W 的蓝牙控制交通灯模拟器。
 通过 BLE 串口发送 4 位二进制命令，控制红、绿、黄三个 LED 的亮灭及整体闪烁。
@@ -12,27 +12,27 @@
 | 黄色     | GP8       |
 | 板载 LED | LED_BUILTIN (用于指示蓝牙连接状态) |
 
-- 每个 LED 正极通过限流电阻（建议 220Ω）连接到对应 GPIO，阴极接地。
-- 电源：Pico W 可通过 USB 或外部 3.3V 供电。
+- 每个 LED 正极通过限流电阻(建议 220Ω)连接到对应 GPIO,阴极接地。
+- 电源:Pico W 可通过 USB 或外部 3.3V 供电。
 
 ## 软件依赖
 
-- 安装 [Arduino-Pico](https://github.com/earlephilhower/arduino-pico) 核心（支持 RP2040/RP2350）。
-- 使用 BLE 库（已内置于 Arduino-Pico 核心）。
+- 安装 [Arduino-Pico](https://github.com/earlephilhower/arduino-pico) 核心(支持 RP2040/RP2350)。
+- 使用 BLE 库(已内置于 Arduino-Pico 核心)。
 
 ## 使用方法
 
 1. 将代码编译生成固件后上传到 Pico W /Pico 2W
-2. 打开串口监视器（波特率 **115200**），观察启动信息。
-3. 使用手机或电脑的 BLE 客户端（如 nRF Connect），扫描并连接名为 `PicoBLE.TrafficLight` 的设备。
-4. 通过蓝牙串口特性发送 **4 位二进制字符串**，格式如下：
+2. 打开串口监视器(波特率 **115200**)，观察启动信息。
+3. 使用手机或电脑的 BLE 客户端(如 nRF Connect),扫描并连接名为 `CodeLite` 的设备。
+4. 通过蓝牙串口特性发送 **4 位二进制字符串**，格式如下:
 
 ```
-R G Y Blink （第1位） （第2位） （第3位） （第4位）
+R G Y Blink (第1位) (第2位) (第3位) (第4位)
 ```
 
-- 1：亮 / 使能
-- 0：灭 / 禁用
+- 1:亮 / 使能
+- 0:灭 / 禁用
 
 ### 命令示例
 
@@ -40,27 +40,37 @@ R G Y Blink （第1位） （第2位） （第3位） （第4位）
 |--------|--------------------------------------|
 | `1010` | 红色亮，绿色灭，黄色亮，不闪烁       |
 | `1101` | 红色亮，绿色亮，黄色灭，整体闪烁       |
-| `0000` | 所有灯灭，不闪烁                     |
-| `1111` | 所有灯亮，并以 500ms 周期整体闪烁     |
+| `0000` | 所有灯灭，不闪烁   
+| `0001` | 三个led依次点亮和关闭,间隔为150ms     |
+| `1111` | 所有灯亮，并以 150ms 周期整体闪烁     |
 
 ### 连接提示
 
 - 未连接时，**板载 LED** 会以 500ms 周期闪烁。
-- 连接成功后，板载 LED 根据程序逻辑由用户控制（本代码中连接后板载 LED 保持上次状态，可自行修改）。
-- 若命令格式错误（长度不为 4 或包含 0/1 之外的字符），串口会输出错误信息，蓝牙无反馈（需自行添加）。
+- 连接成功后，板载 LED 根据程序逻辑由用户控制(本代码中连接后板载 LED 保持上次状态，可自行修改)。
+- 若命令格式错误长度不为 4或者长度超过 ，蓝牙反馈信息为: `len!=4`
+- 若命令包含 0/1 之外的字符，蓝牙反馈信息为: `not 0/1`
 
 ## 代码结构
 
-- `redState`, `greenState`, `yellowState`, `blinkEnabled`：当前状态变量。
-- `updateLEDs()`：根据状态和闪烁标志更新物理引脚。
-- `parseCommand(String cmd)`：解析并应用命令。
-- `test_traffic_light()`：上电依次点亮各 LED 一次，验证硬件。
+- `applyCycleStep()`: 根据循环步骤设置 LED（先全灭，再点亮对应灯）。
+- `redState`, `greenState`, `yellowState`, `blinkEnabled`:当前状态变量。
+- `cycleMode`: 循环模式。
+- `resetLEDs()`: 对所有的LED灯状态进行复位。
+- `parseCommand(String cmd)`:解析并应用命令。
+- `test_traffic_light()`:上电依次点亮各 LED 一次，验证硬件。
+- `updateLEDs()`:根据状态和闪烁标志更新物理引脚。
 
 ## 注意事项
 
-- 蓝牙断开后 LED **维持断连前的状态**，不会自动复位。可通过修改 `onDisconnect` 回调来复位。
+- 蓝牙断开后 LED 自动复位，通过`resetLEDs()`函数实现。
 - 闪烁基于 `millis()` 非阻塞计时，不影响蓝牙接收其他命令。
-- 如需双向控制，建议在 `parseCommand` 成功后通过蓝牙回复 `"OK"`。
+- `parseCommand` 成功后通过蓝牙回复 `"OK"`。
+
+## 更新日志
+
+-  2026/06/21 0.1.0 初始化版本（蓝牙名字为PicoBLE）
+-  2026/06/22 0.2.0 添加新功能 `0001`,跑马灯效果（依次点亮/关闭 R -> G -> Y),每个点间隔为150ms(蓝牙名字为CodeLite)
 
 ## 许可
 
