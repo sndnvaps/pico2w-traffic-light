@@ -5,14 +5,14 @@ bool is_connected = false;
 
 // 引脚定义
 #define BOARD_LED LED_BUILTIN
-#define RED_LED_PIN 6
-#define GREEN_LED_PIN 7
-#define YELLOW_LED_PIN 8
+#define RED_LED_PIN 6     //红色LED
+#define YELLOW_LED_PIN 7  //黄色LED
+#define GREEN_LED_PIN 8   //绿色LED
 
 // 普通状态
 bool redState = false;
-bool greenState = false;
 bool yellowState = false;
+bool greenState = false;
 bool blinkEnabled = false;
 
 // 闪烁控制
@@ -20,9 +20,9 @@ unsigned long lastBlinkTime = 0;
 const unsigned long blinkInterval = 150;  //闪烁间距为150ms
 bool blinkOn = false;
 
-// ---- 循环模式相关 ----
+// 循环模式相关
 bool cycleMode = false;
-int cycleStep = 0;  // 0:红灯亮,1:灭,2:绿灯亮,3:灭,4:黄灯亮,5:灭
+int cycleStep = 0;  // 0:红灯亮,1:灭,2:黄灯亮,3:灭,4:绿灯亮,5:灭
 unsigned long cycleLastTime = 0;
 const unsigned long CYCLE_INTERVAL = 150;  // 每个阶段持续时间（150ms）
 
@@ -33,6 +33,7 @@ class MyServerCallbacks : public BLEServerCallbacks {
     Serial.println("[BLE] Device Connected.");
     is_connected = true;
   }
+
   void onDisconnect(BLEServer* pServer) override {
     Serial.println("[BLE] Device Disconnected.");
     is_connected = false;
@@ -50,12 +51,13 @@ void resetLEDs() {
   blinkEnabled = false;
   blinkOn = false;
   digitalWrite(RED_LED_PIN, LOW);
-  digitalWrite(GREEN_LED_PIN, LOW);
   digitalWrite(YELLOW_LED_PIN, LOW);
+  digitalWrite(GREEN_LED_PIN, LOW);
+
   Serial.println("[LED] All LEDs reset to OFF");
 }
 
-// 上电自检
+// 上电自检，依次点亮和关闭,红，黄，绿
 void test_traffic_light() {
   static bool tested = false;
   if (!tested) {
@@ -64,13 +66,13 @@ void test_traffic_light() {
     delay(100);
     digitalWrite(RED_LED_PIN, LOW);
     delay(100);
-    digitalWrite(GREEN_LED_PIN, HIGH);
-    delay(100);
-    digitalWrite(GREEN_LED_PIN, LOW);
-    delay(100);
     digitalWrite(YELLOW_LED_PIN, HIGH);
     delay(100);
     digitalWrite(YELLOW_LED_PIN, LOW);
+    delay(100);
+    digitalWrite(GREEN_LED_PIN, HIGH);
+    delay(100);
+    digitalWrite(GREEN_LED_PIN, LOW);
     delay(100);
   }
 }
@@ -82,63 +84,60 @@ void updateLEDs() {
   bool r, g, y;
   if (blinkEnabled) {
     r = redState ? blinkOn : false;
-    g = greenState ? blinkOn : false;
     y = yellowState ? blinkOn : false;
+    g = greenState ? blinkOn : false;
   } else {
     r = redState;
-    g = greenState;
     y = yellowState;
+    g = greenState;
   }
   digitalWrite(RED_LED_PIN, r ? HIGH : LOW);
-  digitalWrite(GREEN_LED_PIN, g ? HIGH : LOW);
   digitalWrite(YELLOW_LED_PIN, y ? HIGH : LOW);
+  digitalWrite(GREEN_LED_PIN, g ? HIGH : LOW);
 }
 
 // 根据循环步骤设置 LED（先全灭，再点亮对应灯）
 void applyCycleStep() {
   digitalWrite(RED_LED_PIN, LOW);
-  digitalWrite(GREEN_LED_PIN, LOW);
   digitalWrite(YELLOW_LED_PIN, LOW);
+  digitalWrite(GREEN_LED_PIN, LOW);
 
   switch (cycleStep) {
-    case 0:  // 红灯亮
+    case 0:
       digitalWrite(RED_LED_PIN, HIGH);
       break;
-    case 1:  // 红灯灭（全灭）
-      break;
-    case 2:  // 绿灯亮
-      digitalWrite(GREEN_LED_PIN, HIGH);
-      break;
-    case 3:  // 绿灯灭
-      break;
-    case 4:  // 黄灯亮
+    case 2:
       digitalWrite(YELLOW_LED_PIN, HIGH);
       break;
-    case 5:  // 黄灯灭
+    case 4:
+      digitalWrite(GREEN_LED_PIN, HIGH);
       break;
+    default:
+      break;  // 步骤1,3,5: 全灭
   }
 }
 
 // 解析 4 位命令
 void parseCommand(const char* cmd) {
-  // 如果处于循环模式，任何新命令都会使其退出
-  if (cycleMode) {
-    cycleMode = false;
-  }
-
   size_t len = strlen(cmd);
   if (len != 4) {
     uart.println("len!=4");
     Serial.println("ERROR: Invalid format (length != 4)");
-    return;
+    return;  //不退出循环模式
   }
   for (size_t i = 0; i < 4; i++) {
     char c = cmd[i];
     if (c != '0' && c != '1') {
       uart.println("not 0/1");
       Serial.println("ERROR: Invalid format (character not 0/1)");
-      return;
+      return;  //不退出循环模式
     }
+  }
+
+  // 只有有效命令才会执行到这里，此时才退出循环模式（如果正在运行）
+  if (cycleMode) {
+    cycleMode = false;
+    Serial.println("[Cycle] Exited cycle mode");
   }
 
   // 检查是否为循环模式命令 "0001"
@@ -149,14 +148,14 @@ void parseCommand(const char* cmd) {
     cycleLastTime = millis();
     applyCycleStep();  // 立即点亮红灯
     uart.println("Cycle M");
-    Serial.println("OK - Enter cycle mode (R->G->Y)");
+    Serial.println("OK - Enter cycle mode (R->Y->G)");
     return;
   }
 
   // 普通命令解析
   redState = (cmd[0] == '1');
-  greenState = (cmd[1] == '1');
-  yellowState = (cmd[2] == '1');
+  yellowState = (cmd[1] == '1');
+  greenState = (cmd[2] == '1');
   blinkEnabled = (cmd[3] == '1');
 
   updateLEDs();  // 此时 cycleMode 为 false
@@ -164,10 +163,10 @@ void parseCommand(const char* cmd) {
   uart.println("OK");
   Serial.print("OK - R=");
   Serial.print(redState);
-  Serial.print(" G=");
-  Serial.print(greenState);
   Serial.print(" Y=");
   Serial.print(yellowState);
+  Serial.print(" G=");
+  Serial.print(greenState);
   Serial.print(" Blink=");
   Serial.println(blinkEnabled);
 }
@@ -177,8 +176,8 @@ void setup() {
   delay(1000);
 
   pinMode(RED_LED_PIN, OUTPUT);
-  pinMode(GREEN_LED_PIN, OUTPUT);
   pinMode(YELLOW_LED_PIN, OUTPUT);
+  pinMode(GREEN_LED_PIN, OUTPUT);
   pinMode(BOARD_LED, OUTPUT);
 
   Serial.println("Pico W BLE TrafficLight (4-bit command mode + cycle mode)");
@@ -202,12 +201,12 @@ void loop() {
       digitalWrite(BOARD_LED, LOW);
     }
   } else {
-    digitalWrite(BOARD_LED, LOW);
+    digitalWrite(BOARD_LED, HIGH);
   }
 
   // 蓝牙串口数据处理
   if (uart.available()) {
-    char buffer[10];
+    char buffer[7];
     size_t len = uart.readBytesUntil('\n', buffer, sizeof(buffer) - 1);
     buffer[len] = '\0';
 
