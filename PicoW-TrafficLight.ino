@@ -24,7 +24,7 @@ bool blinkOn = false;
 bool cycleMode = false;
 int cycleStep = 0;  // 0:红灯亮,1:灭,2:黄灯亮,3:灭,4:绿灯亮,5:灭
 unsigned long cycleLastTime = 0;
-const unsigned long CYCLE_INTERVAL = 150;  // 每个阶段持续时间（150ms）
+const unsigned long CYCLE_INTERVAL = 120;  // 每个阶段持续时间（120ms）
 
 void resetLEDs();
 
